@@ -1,11 +1,779 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>wbc-agent</title>
-  </head>
-  <body>
-    <h1>wbc-agent</h1>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>WBC-Agent Scaling Self-Improving Agents for Humanoid Whole-Body Control</title>
+  <meta name="author" content="Siheng Zhao, Toan Nguyen, Ting-Hsuan Chen, Louison Lu, Daniel Seita, Yue Wang">
+  <link rel="icon" href="favicon.svg">
+  <link rel="stylesheet" href="assets/base.css">
+  <link rel="stylesheet" href="masthead.css">
+  <link rel="stylesheet" href="method/method.css">
+  <link rel="stylesheet" href="method/growth.css">
+  <script defer src="method/growth.js"></script>
+  <link rel="stylesheet" href="capabilities/gallery.css">
+  <link rel="stylesheet" href="deployment/player.css">
+  <link rel="stylesheet" href="bench/bench.css">
+  <script defer src="bench/bench.js"></script>
+  <link rel="stylesheet" href="bench/scaling.css">
+  <script defer src="bench/scaling.js"></script>
+  <script defer src="deployment/player.js"></script>
+  <script defer src="capabilities/gallery.js"></script>
+  <script defer src="method/trajectory.js"></script>
+  <script defer src="method/method.js"></script>
+</head>
+<body id="top">
+  <nav class="contents" aria-label="Table of contents">
+    <a class="contents-home" href="#top">WBC-Agent</a>
+    <button type="button" aria-expanded="false" aria-controls="section-links">Contents</button>
+    <div id="section-links">
+      <a href="#abstract">Abstract</a>
+      <a href="#method">How it works</a>
+      <a href="#what-wbc-agent-can-do">What WBC-Agent can do</a>
+      <a href="#wbc-bench">WBC-Bench</a>
+      <a href="#distillation">Distillation</a>
+      <a href="#deployment">Real-World Deployment</a>
+      <a href="#citation">Citation</a>
+    </div>
+  </nav>
+  <script defer src="contents.js"></script>
+  <header class="paper">
+    <h1><span class="wordmark">WBC-Agent</span>
+      Scaling Self-Improving Agents for<br> Humanoid Whole-Body Control</h1>
+    <div class="ornament" aria-hidden="true">◆</div>
+    <p class="byline">
+      <span><b>Siheng Zhao</b><sup>∗</sup>,</span>
+      <span><b>Toan Nguyen</b><sup>∗</sup>,</span>
+      <span><b>Ting-Hsuan Chen</b>,</span>
+      <span><b>Louison Lu</b>,</span>
+      <span><b>Daniel Seita</b><sup class="advising-mark">†</sup>,</span>
+      <span><b>Yue Wang</b><sup class="advising-mark">†</sup></span>
+    </p>
+    <p class="credits"><span><sup>∗</sup>Equal Contribution</span> <span><sup class="advising-mark">†</sup>Equal Advising</span></p>
+    <img class="university" src="assets/usc.svg" width="274" height="59" alt="University of Southern California">
+  </header>
+  <section class="post overview" aria-labelledby="abstract">
+    <div class="teaser">
+      <video controls playsinline preload="none" poster="teaser.webp" src="teaser.mp4"
+             width="1600" height="900" aria-label="WBC-Agent project film"
+             aria-description="A musical montage shows simulated skills and real-world drawer opening, charts the growth of the skill library and WBC-Bench results, and shows the robot recycling a bottle and delivering a box. Footage is edited for time.">
+        <a href="teaser.mp4">Watch the WBC-Agent film</a>
+      </video>
+      <button type="button" hidden aria-label="Play the WBC-Agent film, 2 minutes">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="30" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M26 20 45 32 26 44Z" fill="currentColor"/>
+        </svg>
+        <span>WBC-Agent</span>
+        <small>Play film · 2:00</small>
+      </button>
+    </div>
+    <script src="teaser.js"></script>
+    <h2 id="abstract">Abstract</h2>
+    <p>
+      Autonomous self-improvement offers a path toward general-purpose humanoids
+      that continually expand their capabilities through experience. Yet agents
+      designed for robotic manipulation struggle to coordinate the many degrees
+      of freedom of a humanoid in real time. We introduce <strong>WBC-Agent</strong>,
+      a framework for scaling humanoid self-improvement through open-ended
+      exploration. A Skill Development Agent uses simulation feedback to write
+      and refine programs that specify goals for selected body parts. A promptable
+      whole-body foundation policy coordinates the robot’s movements in real time.
+    </p>
+    <p>
+      As the skill library grows, an Exploration Agent draws on it to generate
+      new challenges, simulation environments, and success criteria for the Skill
+      Development Agent. To deploy these skills in the real world, we propose
+      <strong>Agentic Grounding</strong>. A Grounding Agent uses repeated rounds
+      of simulation feedback to adapt programs that rely on privileged simulator
+      state so they can run using the robot’s own perceptions. We also explore
+      <strong>Program-to-Policy Distillation</strong>, using skill programs to
+      generate demonstrations for training policies. To evaluate
+      the agents’ evolving capabilities, we introduce <strong>WBC-Bench</strong>,
+      a benchmark spanning whole-body locomotion and manipulation, including
+      tasks that require long-horizon reasoning.
+    </p>
+  </section>
+  <section id="method" aria-labelledby="method-title">
+    <h2 id="method-title">How WBC-Agent works</h2>
+    <p class="method-intro">The <strong>Exploration Agent</strong> proposes new tasks, and the <strong>Skill Development Agent</strong> builds and tests skills in simulation.
+      The <strong>Grounding Agent</strong> chooses its own tools and perception models to run those skills using the robot’s sensors.
+      Given a human request, the <strong>Execution Agent</strong> selects and calls the right skills, chaining them together for longer tasks.</p>
+    <div class="demo-card pickup">
+      <header class="demo-head">
+        <h2>Picking up a bottle from the floor</h2>
+        <span id="phase"></span>
+      </header>
+      <div class="film">
+        <video muted playsinline preload="metadata" src="method/floor-pickup.mp4" aria-label="Simulated floor pickup, stereo perception and a real G1 lifting a bottle"></video>
+        <span class="camera main-view"></span>
+        <span class="camera top-view"></span>
+        <span class="camera lower-view"></span>
+        <span class="camera scale">0.2 m <i></i> 1.6 m</span>
+        <div class="execution" hidden>
+          <svg class="bottle-scan" viewBox="0 0 64 100" aria-hidden="true">
+            <path d="M2 20V3H18 M46 3H62V20 M2 80V97H18 M46 97H62V80"/>
+            <path class="scan-line" d="M3 5H61"/>
+            <path class="grasp-arrow" d="M32 -34V-5 M21 -16L32 -5L43 -16"/>
+          </svg>
+          <div class="exec-panel">
+            <div class="request">
+              <b><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>Human request</b>
+              <div class="prompt"><span>Pick up the bottle in front of you.</span><i aria-hidden="true"></i></div>
+            </div>
+            <div class="decision">
+              <b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4M2 11v5m20-5v5"/><rect x="5" y="6" width="14" height="14" rx="4"/><path d="M9 11v3m6-3v3"/></svg>Execution Agent
+                <span class="thinking" aria-hidden="true"><i></i><i></i><i></i></span>
+              </b>
+              <div class="observation">The bottle is lying flat.</div>
+              <div class="choice">Turn, then grasp from above.</div>
+            </div>
+            <div class="call">
+              <b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 6 6-6 6m9 0h7"/></svg>Skill call <span class="running">Running</span></b>
+              <code>floor_pickup_keep_lying()</code>
+              <i class="call-line" aria-hidden="true"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="chapters" role="group" aria-label="Jump to a chapter">
+        <div><strong>Exploration Agent</strong>
+          <button data-time="0">Propose task</button>
+        </div>
+        <div><strong>Skill Development Agent</strong>
+          <button data-time="6">Refine</button>
+          <button data-time="13">Verify</button>
+        </div>
+        <div><strong>Grounding Agent</strong>
+          <button data-time="21">Active vision</button>
+          <button data-time="28">Stereo depth</button>
+          <button data-time="35">Other Models</button>
+        </div>
+        <div><strong>Execution Agent</strong>
+          <button data-time="42">Real G1</button>
+        </div>
+      </div>
+      <div class="readouts">
+        <div class="explain">
+          <article>
+            <h3>Exploration Agent</h3>
+            <p>The G1 can already pick up a bottle from a table. The Exploration Agent designs a harder task that requires the robot to bend down, grasp a bottle on the floor and stand back up.</p>
+          </article>
+          <article hidden>
+            <h3>Skill Development Agent</h3>
+            <p>Wide bottles slip during testing. The agent revises the skill to shift the grip toward the middle finger. A short test lift tells the robot whether to try again.</p>
+          </article>
+          <article hidden>
+            <h3>Skill Development Agent · verification</h3>
+            <p>The skill sets wrist and pelvis goals while ScaleBFM coordinates the rise. Independent tests check height, tilt and balance during a one-second hold. Verified skills return to the library and guide the next challenge.</p>
+          </article>
+          <article hidden>
+            <h3>Grounding Agent · active perception</h3>
+            <p>The Grounding Agent adapts the skill to use camera observations. If the camera crops the bottle and the floor behind the G1 is clear, the robot can step back 8 cm for a better view.</p>
+          </article>
+          <article hidden>
+            <h3>Grounding Agent · stereo depth</h3>
+            <p>Fast-FoundationStereo estimates depth from the left and right camera images. The tracker first looks for points above the floor and tries to fit the bottle’s shape directly from depth.</p>
+          </article>
+          <article hidden>
+            <h3>Grounding Agent · Other Models</h3>
+            <p>The agent can add models that improve task success. For this pickup, it uses Grounding DINO to locate candidate objects and SAM ViT-B to trace the bottle when depth alone is inconclusive.</p>
+          </article>
+          <article hidden>
+            <h3>Execution Agent · real G1</h3>
+            <p>The pickup skill first turns the G1 into position for a top-down grasp. As the hand blocks the camera, the tracker uses joint motion and effort to estimate the grasp. A final visual check helps confirm the lift.</p>
+          </article>
+        </div>
+        <div class="signals">
+          <div id="heights">
+            <h3>Height above floor <span id="sim-clock"></span></h3>
+            <div class="values"><span>Pelvis <b></b></span><span>Bottle center <b></b></span></div>
+            <svg viewBox="0 0 320 82" role="img" aria-label="The pelvis lowers before the bottle rises to 70 cm.">
+              <path d="M0 6H320M0 41H320M0 76H320" stroke="#cec8ba" stroke-dasharray="2 4"/>
+              <g class="traces" fill="none" stroke-width="2"><path/><path/></g>
+              <g class="marker"><path d="M0 0V82" stroke="#544e45"/><circle r="4"/><circle r="4"/></g>
+            </svg>
+          </div>
+          <div hidden><h3>Agent-generated scene</h3>
+            <p>Partial outline → step back → reacquire</p>
+            <p>In this replay, the G1 steps back until the entire teal bottle comes into view among the surrounding objects.</p>
+          </div>
+          <div hidden><h3>Closing the sim-to-real gap</h3>
+            <p>We use the same stereo foundation model to estimate depth in simulation and on the real G1. This helps the skill adapt to depth errors it may encounter on the robot.</p>
+          </div>
+          <div hidden>
+            <h3>Bottle pose · rendered camera frames</h3>
+            <p>The green mask shows the visible outline. The gold wireframe estimates the bottle’s 3D position and orientation, assuming a circular cross-section.</p>
+          </div>
+          <div class="trial-results" hidden>
+            <h3>Simulation success rates</h3>
+            <label>Known state <span>63 / 64 · 98.4%</span>
+              <progress value="63" max="64" aria-label="Known state" aria-valuetext="63 of 64 trials passed">98.4%</progress>
+            </label>
+            <label>Perception <span>57 / 64 · 89.1%</span>
+              <progress value="57" max="64" aria-label="Perception" aria-valuetext="57 of 64 trials passed">89.1%</progress>
+            </label>
+            <p>64 held-out trials per method across three object types.</p>
+          </div>
+        </div>
+      </div>
+      <div class="wbc-transport">
+        <button class="play" aria-label="Play"><svg viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></svg></button>
+        <time>0:00</time>
+        <input type="range" aria-label="Video position" min="0" max="63" step="0.02" value="0">
+        <span>1:03</span>
+      </div>
+    </div>
+    <figure id="skill-growth" aria-labelledby="growth-title">
+      <figcaption>
+        <h3 id="growth-title">Growth of the skill library</h3>
+      </figcaption>
+      <div class="growth-layout">
+        <div class="growth-plot">
+          <svg role="slider" aria-label="Skill library by agent-hours of exploration" tabindex="0"
+               aria-valuemin="0" aria-valuemax="1372.26" aria-valuenow="1372.26"></svg>
+        </div>
+        <div class="growth-key">
+          <div class="growth-total"><strong>188</strong> skills<span>after <b>1,372</b> agent-hours</span></div>
+          <dl>
+            <div style="--band:#b84b78"><dt>Long-horizon</dt><dd>20</dd></div>
+            <div style="--band:#dfa236"><dt>Articulated</dt><dd>39</dd></div>
+            <div style="--band:#258e87"><dt>Tabletop</dt><dd>33</dd></div>
+            <div style="--band:#df7852"><dt>Whole-body</dt><dd>59</dd></div>
+            <div style="--band:#345f9f"><dt>Locomotion</dt><dd>37</dd></div>
+          </dl>
+          <span class="growth-stage">Evaluated stage</span>
+        </div>
+      </div>
+    </figure>
+  </section>
+  <section id="what-wbc-agent-can-do" aria-labelledby="abilities-title">
+    <h2 id="abilities-title">What WBC-Agent can do</h2>
+    <section id="capabilities" aria-labelledby="emergent-title">
+      <h3 id="emergent-title">Emergent Capabilities</h3>
+      <p class="ec-note">As WBC-Agent improves its skills, it finds new uses for familiar movements.
+        A crouch reveals a hidden ledge, and a lag in hand motion tells the G1 when to carry a box lower.
+        The agent also learns to switch control modes mid-motion and use the robot’s own hands to calibrate its camera.</p>
+      <article aria-labelledby="ec-1">
+        <h4 id="ec-1">Active perception</h4>
+        <p>The G1 moves its body to see what its fixed head camera misses.</p>
+        <div class="ec-stage">
+          <div class="ec-player">
+            <video muted playsinline preload="none" poster="capabilities/ledge.webp" aria-describedby="ec-caption-1"></video>
+            <button class="ec-toggle" aria-label="Play"></button>
+            <div class="ec-track"><div></div></div>
+          </div>
+          <div class="ec-list" role="group" aria-label="Active perception examples">
+            <button data-clip="ledge" data-caption="A crouch brings the edge into view. The G1 then stands back up before it jumps.">
+              <img loading="lazy" src="capabilities/ledge-small.webp" width="410" height="292" alt="">
+              <span>Jump from a ledge</span>
+            </button>
+            <button data-clip="bottle" data-caption="When the bottle is too close to see in full, the G1 checks for space behind it and steps back.">
+              <img loading="lazy" src="capabilities/bottle-small.webp" width="410" height="292" alt="">
+              <span>Locate a bottle</span>
+            </button>
+            <button data-clip="scan" data-caption="The G1 turns its torso to inspect the gap, then faces forward and steps sideways. The near wall is transparent here so you can see the footwork.">
+              <img loading="lazy" src="capabilities/scan-small.webp" width="410" height="292" alt="">
+              <span>Sidestep through a gap</span>
+            </button>
+          </div>
+        </div>
+        <p class="ec-caption" id="ec-caption-1"></p>
+      </article>
+      <article aria-labelledby="ec-2">
+        <h4 id="ec-2">Interaction-driven adaptation</h4>
+        <p>The G1 adjusts its movements as it feels a load or encounters resistance.</p>
+        <div class="ec-stage">
+          <div class="ec-player">
+            <video muted playsinline preload="none" poster="capabilities/lift.webp" aria-describedby="ec-caption-2"></video>
+            <button class="ec-toggle" aria-label="Play"></button>
+            <div class="ec-track"><div></div></div>
+          </div>
+          <div class="ec-list" role="group" aria-label="Interaction-driven adaptation examples">
+            <button data-clip="lift" data-caption="The hands lag below their targets as the G1 lifts the box. The controller uses that lag to estimate the load and lowers the carry height.">
+              <img loading="lazy" src="capabilities/lift-small.webp" width="410" height="292" alt="">
+              <span>Lift a heavy box</span>
+            </button>
+            <button data-clip="push" data-caption="The G1 tracks the drawer’s speed. It pushes farther ahead if the drawer resists and eases off if it slides too quickly.">
+              <img loading="lazy" src="capabilities/push-small.webp" width="410" height="292" alt="">
+              <span>Close a drawer</span>
+            </button>
+            <button data-clip="cart" data-caption="The cart keeps rolling after a push. The G1 uses its grip on the bar to pull back and stop the cart at the goal.">
+              <img loading="lazy" src="capabilities/cart-small.webp" width="410" height="292" alt="">
+              <span>Brake a cart</span>
+            </button>
+          </div>
+        </div>
+        <p class="ec-caption" id="ec-caption-2"></p>
+      </article>
+      <article aria-labelledby="ec-3">
+        <h4 id="ec-3">Dynamic control-mode switching</h4>
+        <p>Within a single skill, the G1 changes which body parts the controller guides directly.</p>
+        <div class="ec-stage">
+          <div class="ec-player">
+            <video muted playsinline preload="none" poster="capabilities/stairs.webp" aria-describedby="ec-caption-3"></video>
+            <button class="ec-toggle" aria-label="Play"></button>
+            <div class="ec-track"><div></div></div>
+          </div>
+          <div class="ec-list" role="group" aria-label="Dynamic control-mode switching examples">
+            <button data-clip="stairs" data-caption="ScaleBFM guides the pelvis for takeoff. Before each landing, the controller adds ankle targets to place both feet on the tread.">
+              <img loading="lazy" src="capabilities/stairs-small.webp" width="410" height="292" alt="">
+              <span>Hop up stairs</span>
+            </button>
+            <button data-clip="door" data-caption="Pelvis control brings the G1 within reach. Adding hand targets lets it hold the bar as it steps around the hinge.">
+              <img loading="lazy" src="capabilities/door-small.webp" width="410" height="292" alt="">
+              <span>Open a cabinet</span>
+            </button>
+            <button data-clip="kick" data-caption="The G1 uses whole-body control to line up the kick, then switches to pelvis, wrist and ankle targets for the swing.">
+              <img loading="lazy" src="capabilities/kick-small.webp" width="410" height="292" alt="">
+              <span>Kick a ball</span>
+            </button>
+          </div>
+        </div>
+        <p class="ec-caption" id="ec-caption-3"></p>
+      </article>
+      <article aria-labelledby="ec-4">
+        <h4 id="ec-4">Camera self-calibration</h4>
+        <p>The G1 calibrates its camera by matching the hands it sees to the positions predicted from its joint angles. It can also use the floor to correct the camera’s tilt and height.</p>
+        <div class="ec-stage">
+          <div class="ec-player">
+            <video muted playsinline preload="none" poster="capabilities/button.webp" aria-describedby="ec-caption-4"></video>
+            <button class="ec-toggle" aria-label="Play"></button>
+            <div class="ec-track"><div></div></div>
+          </div>
+          <div class="ec-list" role="group" aria-label="Camera self-calibration examples">
+            <button data-clip="button" data-caption="A small camera offset can make the fingertip miss. The animated outline illustrates how matching the arm helps correct the G1’s aim.">
+              <img loading="lazy" src="capabilities/button-small.webp" width="410" height="292" alt="">
+              <span>Press a button</span>
+            </button>
+            <button data-clip="handle" data-caption="The G1 checks the camera fit against both hands in stereo before guiding its fingers behind the narrow bar.">
+              <img loading="lazy" src="capabilities/handle-small.webp" width="410" height="292" alt="">
+              <span>Open a drawer</span>
+            </button>
+            <button data-clip="crawl" data-caption="The grid shows how the floor provides a reference for measuring clearance. The G1 crawls under the 66 cm bar on hands and knees, then stands back up.">
+              <img loading="lazy" src="capabilities/crawl-small.webp" width="410" height="292" alt="">
+              <span>Crawl under a bar</span>
+            </button>
+          </div>
+        </div>
+        <p class="ec-caption" id="ec-caption-4"></p>
+      </article>
+    </section>
+    <section id="more-skills" aria-labelledby="skills-title" data-media="skills">
+      <h3 id="skills-title">More Skills</h3>
+      <p>WBC-Agent <strong>expands its skill library autonomously</strong>. Its agents identify what the G1 can’t yet do, design tasks to practice in simulation, and test new solutions. Each skill they add can be reused to solve harder tasks.</p>
+      <div class="ec-stage">
+        <div class="ec-player">
+          <video muted playsinline preload="none" poster="skills/walk_narrow.webp"></video>
+          <button class="ec-toggle" aria-label="Play"></button>
+          <div class="ec-track"><div></div></div>
+        </div>
+        <div class="ec-list" role="group" aria-label="Choose a skill">
+            <button data-clip="walk_narrow">
+              <img loading="lazy" src="skills/walk_narrow.webp" width="640" height="360" alt="">
+              <span>Cross a balance beam</span>
+            </button>
+            <button data-clip="turn_faucet">
+              <img loading="lazy" src="skills/turn_faucet.webp" width="640" height="360" alt="">
+              <span>Turn a faucet</span>
+            </button>
+            <button data-clip="open_pedal_can">
+              <img loading="lazy" src="skills/open_pedal_can.webp" width="640" height="360" alt="">
+              <span>Open a pedal bin</span>
+            </button>
+            <button data-clip="push_chair_grip">
+              <img loading="lazy" src="skills/push_chair_grip.webp" width="640" height="360" alt="">
+              <span>Push an office chair</span>
+            </button>
+            <button data-clip="descend_stairs">
+              <img loading="lazy" src="skills/descend_stairs.webp" width="640" height="360" alt="">
+              <span>Walk downstairs</span>
+            </button>
+            <button data-clip="climb_stairs">
+              <img loading="lazy" src="skills/climb_stairs.webp" width="640" height="360" alt="">
+              <span>Walk upstairs</span>
+            </button>
+            <button data-clip="close_lid">
+              <img loading="lazy" src="skills/close_lid.webp" width="640" height="360" alt="">
+              <span>Close an oven door</span>
+            </button>
+            <button data-clip="open_any_door">
+              <img loading="lazy" src="skills/open_any_door.webp" width="640" height="360" alt="">
+              <span>Open a cabinet by the knob</span>
+            </button>
+            <button data-clip="carry_box">
+              <img loading="lazy" src="skills/carry_box.webp" width="640" height="360" alt="">
+              <span>Carry a box</span>
+            </button>
+            <button data-clip="pickup_object">
+              <img loading="lazy" src="skills/pickup_object.webp" width="640" height="360" alt="">
+              <span>Pick up a drinks can</span>
+            </button>
+        </div>
+      </div>
+      <div class="skill-info">
+        <span class="skill-index"></span>
+        <span class="ec-caption"></span>
+        <span class="skill-growth">And growing…</span>
+      </div>
+    </section>
+  </section>
+  <section id="wbc-bench" aria-labelledby="bench-title">
+    <h2 id="bench-title">WBC-Bench</h2>
+    <p>WBC-Bench tests humanoid control across <strong>100 tasks</strong>, from squeezing through a narrow gap to lifting a box onto a shelf. The <strong>36 long-horizon tasks</strong> require the robot to combine skills across stages. To throw away rubbish, for example, the G1 must pick it up, carry it to a bin, and hold the pedal down with one foot as it lets go.</p>
+    <h3 id="bench-gallery">Task Gallery</h3>
+    <div role="tablist" aria-label="Task categories">
+      <button role="tab" id="tab-locomotion" aria-controls="tasks-locomotion" aria-selected="true" tabindex="0">
+        Locomotion<span>26 tasks · 5 long-horizon</span>
+      </button>
+      <button role="tab" id="tab-whole-body" aria-controls="tasks-whole-body" aria-selected="false" tabindex="-1">
+        Whole-body<span>20 tasks · 4 long-horizon</span>
+      </button>
+      <button role="tab" id="tab-tabletop" aria-controls="tasks-tabletop" aria-selected="false" tabindex="-1">
+        Tabletop<span>16 tasks · 3 long-horizon</span>
+      </button>
+      <button role="tab" id="tab-articulated" aria-controls="tasks-articulated" aria-selected="false" tabindex="-1">
+        Articulated<span>18 tasks · 4 long-horizon</span>
+      </button>
+      <button role="tab" id="tab-cross-category" aria-controls="tasks-cross-category" aria-selected="false" tabindex="-1">
+        Cross-category<span>20 tasks · 20 long-horizon</span>
+      </button>
+    </div>
+    <div class="bench-panels">
+      <div role="tabpanel" id="tasks-locomotion" aria-labelledby="tab-locomotion" tabindex="0">
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/narrow-gap.jpg" alt="The G1 turns sideways between two tall cabinets.">
+          <figcaption><strong>Squeeze through a gap</strong>Sidestep through a 30–45 cm gap without touching the furniture.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/stairs.jpg" alt="The G1 lifts one foot onto the next stair.">
+          <figcaption><strong>Climb stairs</strong>Climb three to six steps and come to a stop on the landing.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/crawl.jpg" alt="The G1 crawls on hands and knees beneath a low bar.">
+          <figcaption><strong>Crawl under a barrier</strong>Clear the bar without touching it, then stand up on the other side.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/beam.jpg" alt="The G1 balances with its feet in line on a wooden beam.">
+          <figcaption><strong>Cross a balance beam</strong>Walk the length of a beam just 10–20 cm wide.</figcaption>
+        </figure>
+      </div>
+      <div role="tabpanel" id="tasks-whole-body" aria-labelledby="tab-whole-body" tabindex="0" inert aria-hidden="true">
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/floor-pick.jpg" alt="The G1 bends over to grasp a small red can on the kitchen floor.">
+          <figcaption><strong>Pick up an object</strong>Reach down to the floor and lift the object to waist height.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/push-chair.jpg" alt="The G1 grips the back of a blue swivel chair.">
+          <figcaption><strong>Push an office chair</strong>Roll the chair to a target position and angle at a desk.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/cart.jpg" alt="The G1 pushes a cart carrying a box toward a doorway.">
+          <figcaption><strong>Push a cart through a doorway</strong>Steer a loaded cart through the door and stop on the mark.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/box-shelf.jpg" alt="The G1 raises a box with both hands at a shelving unit.">
+          <figcaption><strong>Lift a box onto a shelf</strong>Pick up the box, carry it to the shelf, and set it on the mark.</figcaption>
+        </figure>
+      </div>
+      <div role="tabpanel" id="tasks-tabletop" aria-labelledby="tab-tabletop" tabindex="0" inert aria-hidden="true">
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/shelf.jpg" alt="The G1 extends its arm toward a kitchen shelf.">
+          <figcaption><strong>Place an object on a shelf</strong>Move an object from the table to a shelf at a variable height.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/drawer-pick.jpg" alt="The G1 reaches down into an open kitchen drawer.">
+          <figcaption><strong>Retrieve an object from a drawer</strong>Lift the object out while keeping the drawer still.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/water.jpg" alt="The G1 tips a watering can over a small plant.">
+          <figcaption><strong>Water a plant</strong>Tilt the container to direct the pour into the pot.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/wipe.jpg" alt="The G1 sweeps its hand across a spill on a tabletop.">
+          <figcaption><strong>Wipe up a spill</strong>Wipe at least 95% of the spill with the back of a hand.</figcaption>
+        </figure>
+      </div>
+      <div role="tabpanel" id="tasks-articulated" aria-labelledby="tab-articulated" tabindex="0" inert aria-hidden="true">
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/drawer.jpg" alt="The G1 pulls a brass drawer handle in a kitchen.">
+          <figcaption><strong>Open a drawer</strong>Pull the drawer to a target opening as the load and friction vary.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/pedal.jpg" alt="The G1 balances on one leg while pressing a bin pedal.">
+          <figcaption><strong>Open a pedal bin</strong>Hold the lid open with one foot, then release the pedal.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/switch.jpg" alt="The G1 reaches toward a light switch beside a wooden door.">
+          <figcaption><strong>Flip a light switch</strong>Reach the wall switch and move it to the requested position.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/cabinet.jpg" alt="The G1 swings a green cabinet door closed.">
+          <figcaption><strong>Close a cabinet door</strong>Guide the door shut as hinge stiffness and door width vary.</figcaption>
+        </figure>
+      </div>
+      <div role="tabpanel" id="tasks-cross-category" aria-labelledby="tab-cross-category" tabindex="0" inert aria-hidden="true">
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/carry-over.jpg" alt="The G1 lifts its leg over an obstacle while holding a bottle.">
+          <figcaption><strong>Carry a bottle over an obstacle</strong>Step over the obstacle, deliver the bottle to a second desk, then bring it back.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/rubbish.jpg" alt="The G1 holds an item over an open bin.">
+          <figcaption><strong>Throw away rubbish</strong>Pick up the rubbish, carry it to the bin, and press the pedal to drop it in.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/platform-desk.jpg" alt="The G1 holds a bottle between a low platform and a desk.">
+          <figcaption><strong>Move a bottle between surfaces</strong>Transfer the bottle from a low platform to a desk and back again.</figcaption>
+        </figure>
+        <figure>
+          <img loading="lazy" width="640" height="480" src="bench/oven.jpg" alt="The G1 reaches into an open oven.">
+          <figcaption><strong>Fetch a bottle from an oven</strong>Open the oven, retrieve the bottle, and close the door with the free hand.</figcaption>
+        </figure>
+      </div>
+    </div>
+    <figure id="bench-scaling" class="sc-waiting" aria-labelledby="scaling-title">
+      <h3 id="scaling-title">Capability scaling on WBC-Bench</h3>
+      <div class="scaling-layout">
+        <div class="scaling-plot">
+          <svg role="group" aria-label="Success rate versus LLM time per episode"></svg>
+        </div>
+        <div class="scaling-key">
+          <div class="scaling-result">
+            <div class="scaling-name"></div>
+            <div class="scaling-numbers"><b></b> <span></span></div>
+            <div class="scaling-trials"></div>
+          </div>
+          <div class="scaling-baselines" role="group" aria-label="LLM baselines controlling ScaleBFM directly">
+            <h4>Direct ScaleBFM control</h4>
+          </div>
+        </div>
+      </div>
+      <figcaption>From 175 to 1,372 agent-hours of self-improvement, WBC-Agent’s success rate rose from 15% to 67.1%. Figure 1 reports that Opus 5.5 at maximum reasoning effort with pauses used about 92 times as much LLM time per episode and achieved 8.8% success. Each setting was evaluated over 240 episodes on 60 tasks.</figcaption>
+    </figure>
+    <div id="bench-results">
+      <h3 id="results-title">Simulation results on WBC-Bench</h3>
+      <div class="results-scroll" role="region" aria-labelledby="results-title" tabindex="0">
+        <table aria-labelledby="results-title">
+          <thead>
+            <tr>
+              <th scope="col">Method / Task group</th>
+              <th scope="col">Success</th>
+              <th scope="col">LLM time (s)</th>
+              <th scope="col">Cost ($)</th>
+              <th scope="col">Steps</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Haiku 5.5 (medium)</th>
+              <td>0% <span>(0/240)</span></td>
+              <td>19.2</td><td>0.002</td><td>4.5</td>
+            </tr>
+            <tr>
+              <th scope="row">Opus 5.5 (medium)</th>
+              <td>3.3% <span>(8/240)</span></td>
+              <td>50.3</td><td>0.118</td><td>8.4</td>
+            </tr>
+            <tr>
+              <th scope="row">Opus 5.5 (max)</th>
+              <td>3.3% <span>(8/240)</span></td>
+              <td>61.1</td><td>0.143</td><td>9.1</td>
+            </tr>
+            <tr>
+              <th scope="row">Opus 5.5 (medium, pause)</th>
+              <td>6.7% <span>(16/240)</span></td>
+              <td>116.2</td><td>0.286</td><td>16.5</td>
+            </tr>
+            <tr>
+              <th scope="row">Opus 5.5 (max, pause)</th>
+              <td>8.8% <span>(21/240)</span></td>
+              <td>1,200.0</td><td>3.513</td><td>19.6</td>
+            </tr>
+          </tbody>
+          <tbody class="results-agent">
+            <tr>
+              <th scope="row">WBC-Agent (overall)</th>
+              <td>67% <span>(161/240)</span></td>
+              <td>13.0</td><td>0.033</td><td>3.4</td>
+            </tr>
+            <tr>
+              <th scope="row">Locomotion &amp; navigation</th>
+              <td>96% <span>(46/48)</span></td>
+              <td>9.1</td><td>0.022</td><td>2.8</td>
+            </tr>
+            <tr>
+              <th scope="row">Whole-body manipulation</th>
+              <td>56% <span>(45/80)</span></td>
+              <td>13.8</td><td>0.034</td><td>3.6</td>
+            </tr>
+            <tr>
+              <th scope="row">Tabletop manipulation</th>
+              <td>60% <span>(24/40)</span></td>
+              <td>17.4</td><td>0.046</td><td>4.2</td>
+            </tr>
+            <tr>
+              <th scope="row">Articulated manipulation</th>
+              <td>78% <span>(25/32)</span></td>
+              <td>6.5</td><td>0.016</td><td>1.6</td>
+            </tr>
+            <tr>
+              <th scope="row">Cross-category</th>
+              <td>52% <span>(21/40)</span></td>
+              <td>17.1</td><td>0.041</td><td>4.4</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+  <section id="distillation" aria-labelledby="distillation-title">
+    <h2 id="distillation-title"><span>Program-to-Policy</span> Distillation</h2>
+    <p>WBC-Agent runs skill programs with privileged simulator state to generate demonstrations.
+      <strong>Grounding</strong> adapts each program to use the robot’s sensors.
+      <strong>Distillation</strong> trains a policy for each skill to imitate the demonstrations using camera images and the robot’s joint state.
+      The distilled policies succeeded in all 64 trials each for box pickup and drawer opening, but struggled with button pressing.</p>
+    <h3 id="distillation-results">Grounding versus distillation: Skill success rates</h3>
+    <div class="results-scroll" role="region" aria-labelledby="distillation-results" tabindex="0">
+      <table aria-labelledby="distillation-results">
+        <thead>
+          <tr>
+            <th scope="col">Skill</th>
+            <th scope="col">Privileged</th>
+            <th scope="col">Grounded</th>
+            <th scope="col">Distilled</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row"><code>box_pickup</code></th>
+            <td>100% <span>(64/64)</span></td>
+            <td>100% <span>(64/64)</span></td>
+            <td>100% <span>(64/64)</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>open_drawer</code></th>
+            <td>100% <span>(64/64)</span></td>
+            <td>95.3% <span>(61/64)</span></td>
+            <td>100% <span>(64/64)</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>place_bottle</code></th>
+            <td>98.4% <span>(63/64)</span></td>
+            <td>82.8% <span>(53/64)</span></td>
+            <td>76.6% <span>(49/64)</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><code>press_button</code></th>
+            <td>100% <span>(64/64)</span></td>
+            <td>71.9% <span>(46/64)</span></td>
+            <td>32.8% <span>(21/64)</span></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Average</th>
+            <td>99.6%</td>
+            <td>87.5%</td>
+            <td>77.3%</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+  <section id="deployment" aria-labelledby="deployment-title" data-media="deployment">
+    <h2 id="deployment-title">Real-World Deployment</h2>
+    <p>On the physical G1, the <strong>Execution Agent</strong> can call one skill or chain several together. Each long-horizon example summarizes the user’s goal and the reasoning behind the sequence of skill calls.</p>
+    <div class="ec-stage">
+      <div class="rd-main">
+        <div class="ec-player">
+          <video muted playsinline preload="metadata" poster="deployment/recycle.webp"></video>
+          <button class="ec-toggle" aria-label="Play"></button>
+          <span class="rd-time"></span>
+          <span class="rd-speed">2×</span>
+          <div class="ec-track"><div></div></div>
+          <input type="range" min="0" max="1" step="0.01" value="0" aria-label="Seek in deployment video">
+        </div>
+        <div class="rd-notes">
+          <div class="rd-line"><b class="rd-source">User input</b><span class="ec-caption"></span></div>
+          <div class="rd-line"><b class="rd-phase"></b><span class="rd-detail"></span></div>
+          <button class="rd-ego" aria-label="Enlarge the G1 camera view">
+            <span class="rd-crop"><img alt=""></span>
+            <span>G1 camera <span aria-hidden="true">↗</span></span>
+          </button>
+          <dialog class="rd-zoom" aria-label="G1 camera">
+            <span class="rd-crop"><img alt=""></span>
+            <form method="dialog">G1 camera <button>Close</button></form>
+          </dialog>
+        </div>
+      </div>
+      <div class="ec-list" role="group" aria-label="Choose a real-world task">
+        <div class="rd-group">
+          <h3>Long-horizon</h3>
+          <button data-clip="recycle" data-caption="Put the bottle in the trash bin on your right.">
+            <img loading="lazy" src="deployment/recycle.webp" width="640" height="360" alt="">
+            <span>Put a bottle in the bin</span>
+          </button>
+          <button data-clip="handoff" data-caption="Bring the box to the human.">
+            <img loading="lazy" src="deployment/handoff.webp" width="640" height="360" alt="">
+            <span>Bring a box to a person</span>
+          </button>
+        </div>
+        <div class="rd-group">
+          <h3>Single skill</h3>
+          <button data-clip="floor" data-caption="Pick up a bottle from the floor">
+            <img loading="lazy" src="deployment/floor.webp" width="640" height="360" alt="">
+            <span>Pick up a bottle</span>
+          </button>
+          <button data-clip="chair" data-caption="Push an office chair under a desk">
+            <img loading="lazy" src="deployment/chair.webp" width="640" height="360" alt="">
+            <span>Push an office chair</span>
+          </button>
+          <button data-clip="drawer" data-caption="Open a drawer">
+            <img loading="lazy" src="deployment/drawer.webp" width="640" height="360" alt="">
+            <span>Open a drawer</span>
+          </button>
+          <button data-clip="button" data-caption="Press a button on a table">
+            <img loading="lazy" src="deployment/button.webp" width="640" height="360" alt="">
+            <span>Press a button</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="citation" aria-labelledby="citation-title">
+    <h2 id="citation-title">Citation</h2>
+    <div class="citation-box">
+      <button type="button" id="copy-bibtex">Copy BibTeX</button>
+      <pre><code id="bibtex">@misc{zhao2026wbcagent,
+  title  = {{WBC-Agent}: Scaling Self-Improving Agents for Humanoid Whole-Body Control},
+  author = {Zhao, Siheng and Nguyen, Toan and Chen, Ting-Hsuan and
+            Lu, Louison and Seita, Daniel and Wang, Yue},
+  year   = {2026},
+  note   = {Manuscript, University of Southern California},
+  url    = {https://wbc-agent.github.io/}
+}</code></pre>
+    </div>
+  </section>
+  <script>
+    const copyButton = document.getElementById('copy-bibtex');
+    let copyReset;
+    copyButton.addEventListener('click', async () => {
+      const bibtex = document.getElementById('bibtex');
+      try {
+        await navigator.clipboard.writeText(bibtex.textContent);
+        copyButton.textContent = 'Copied';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(bibtex);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        copyButton.textContent = 'Text selected';
+      }
+      clearTimeout(copyReset);
+      copyReset = setTimeout(() => { copyButton.textContent = 'Copy BibTeX'; }, 2000);
+    });
+  </script>
+</body>
 </html>
