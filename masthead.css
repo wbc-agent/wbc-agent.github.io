@@ -45,7 +45,39 @@
 .paper p { margin: 0; text-wrap: balance; }
 .byline { font-size: clamp(17px, 1.6vw, 21px); line-height: 1.6; color: #19243c; }
 .byline span, .credits span { white-space: nowrap; }
-.byline b { font-weight: 400; }
+.byline a {
+  color: #132c60;
+  text-decoration: underline #c6ab786e 1px;
+  text-underline-offset: .18em;
+}
+.byline a:hover { color: var(--gold); text-decoration-color: currentColor; }
+.paper-links { display: flex; justify-content: center; gap: 12px; }
+.paper-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 112px;
+  min-height: 42px;
+  border: 1px solid #132c60;
+  border-radius: 24px;
+  color: #fffaf0;
+  background: #132c60;
+  text-decoration: none;
+  font: 600 15px system-ui, sans-serif;
+}
+.paper-links a + a { color: #132c60; background: transparent; }
+.paper-links a:hover { background: #243f76; color: white; }
+.paper-links svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.paper a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .paper sup { font-size: .72em; line-height: 0; margin: 0 1px; }
 .paper sup.advising-mark { font: 400 .82em/0 Arial, sans-serif; vertical-align: .37em; }
 .paper .university {
